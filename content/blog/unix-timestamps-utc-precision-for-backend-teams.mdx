@@ -1,0 +1,41 @@
+---
+title: "Unix timestamps, UTC, and precision for backend teams"
+description: "Seconds versus milliseconds, why epoch instants are timezone-agnostic, and how leap seconds surface as support tickets—even though your API should remain boring."
+date: "2026-05-03"
+updated: "2026-05-07"
+author: "Dev Helper"
+tags:
+  - Timestamps
+  - UTC
+  - APIs
+heroImage: "/blog/hero-unix-time.svg"
+heroAlt: "Abstract clock and timeline suggesting UTC and epoch seconds"
+---
+
+Unix time is the number of seconds that have elapsed since `1970-01-01T00:00:00Z`, **excluding** leap seconds in the classical POSIX definition—yet civil clocks sometimes repeat a second when the Earth’s rotation and radio broadcasts disagree. That gap is not academic: telemetry pipelines that assume strict monotonicity can glitch during rare [leap-second](https://www.nist.gov/pml/time-and-frequency-division/leap-seconds-frequently-asked-questions-faq) events unless designers acknowledge civil time versus monotonic clocks.
+
+If you need a shareable permalink for an instant you are debugging, Dev Helper’s [epoch converter on the home page](/) accepts `?ts=` query parameters so teammates open the same interpretation without a Slack screenshot.
+
+## Seconds, milliseconds, and the silent overflow
+
+JavaScript’s `Date.now()` returns milliseconds. Many mobile clients happily POST JSON with 13-digit integers while backend services expect 10-digit seconds. A validator that only checks numeric type—not magnitude—will happily store a year 33658 timestamp until a dashboard explodes.
+
+Pick one representation **at your edge**, document it in OpenAPI, and fail closed when a value is out of the plausible range for your product (often ± a few decades, not geological epochs).
+
+## UTC is the lingua franca, not a “server timezone”
+
+Storing UTC does not remove the need to think about zones. It **defers** localization to presentation layers where you already have user context. When you compute “how long was this outage,” pair our [between-dates tool](/tools/between) with explicit zone metadata so you never subtract two wall-clock strings that crossed a DST boundary.
+
+## Why leap seconds still matter to managers
+
+Your API should continue returning stable, boring integers. Operations teams, however, should know that two distinct instants can share a human-readable label near a leap insertion. The sketch below is schematic—not authoritative for any specific IERS announcement—but it communicates why “the logs went backward one second” is not always bufferbloat.
+
+![Schematic timeline around a positive leap second insertion](/blog/diagram-leap-second.svg)
+
+## Closing habits that scale
+
+- Serialize wire times with [ISO-8601](/tools/iso8601) when you need offsets visible to humans; keep epoch integers for high-volume metrics tables.
+- Monitor clock skew between nodes (`ntpd`/`chrony` health) the same way you monitor disk: silent drift causes flappy leases.
+- When incidents involve time, capture **three**: what the user saw, what the database stored, and what the authoritative NTP stratum said.
+
+Boring timestamps are a compliment: they mean customers are arguing about features, not about “why midnight fired twice.”

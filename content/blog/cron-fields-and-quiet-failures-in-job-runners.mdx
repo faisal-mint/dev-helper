@@ -1,0 +1,38 @@
+---
+title: "Cron fields and quiet failures in job runners"
+description: "A field-by-field mental model for five-part cron schedules, daylight-saving edges, and why ‘it ran twice’ often traces back to TZ configuration rather than arithmetic."
+date: "2026-05-06"
+author: "Dev Helper"
+tags:
+  - Scheduling
+  - Reliability
+  - Cron
+heroImage: "/blog/hero-cron.svg"
+heroAlt: "Abstract grid suggesting scheduled tasks on a timeline"
+---
+
+Background jobs are easy to write and deceptively hard to observe. One cron line in a container entrypoint can quietly drift for months until finance notices duplicate settlement files or an SLO burner lights up because a cleanup task skipped a weekend. The syntax looks uniform, but implementations disagree on nuance; this guide focuses on the **five-field** model that most Linux `cron` daemons expose, because that is what operators still paste into Terraform modules and Helm charts.
+
+When you want to preview “next few fires” without mutating production YAML, the [cron schedule preview](/tools/cron) on Dev Helper evaluates a deliberately documented subset. Use it as a quick scratchpad—then diff results against your orchestrator’s docs before you merge.
+
+## Read the fields from left to right
+
+1. **Minute** (0–59): the coarsest knob for “do not thundering herd the API at :00.”
+2. **Hour** (0–23): usually UTC in cloud primitives even when engineers think in local time.
+3. **Day of month** (1–31): interacts strongly with month length; the fifth weekday of February is not a thing.
+4. **Month** (1–12): remember vendor-specific aliases (`JAN`) if you copy examples from BSD man pages.
+5. **Day of week** (0–7, where both 0 and 7 often mean Sunday): double-check whether your platform treats Sunday as weekend for maintenance windows.
+
+The combinatorics matter: `*` in two positions does not always mean “every calendar intersection you intuit.” When in doubt, log resolved timestamps in ISO-8601 and compare against the preview tool.
+
+## Time zones are not a cosmetic label
+
+If a job must fire at “2 AM America/Chicago on Sunday,” daylight saving transitions can create **zero-length or doubled hours**. Runners that store schedules only as UTC without retaining the nominal zone will eventually surprise you. Store the intended IANA ID alongside the expression, surface it in dashboards, and rehearse spring-forward/fall-back weeks with integration tests.
+
+## Quiet failure modes to grep for in code review
+
+- **Overlapping locks**: two pods both believe they are leader because etcd leases silently expired.
+- **Missed ticks**: a process blocked on I/O longer than the schedule interval—`cron` does not “catch up” the backlog unless the framework explicitly says it will.
+- **Stringly-typed overrides**: feature flags that mutate cron strings at runtime without versioned audit events.
+
+Treat schedules like schema: review them, snapshot them, and diff them across releases the same way you would treat a database migration.

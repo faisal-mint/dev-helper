@@ -1,0 +1,13 @@
+# Dev Helper
+Browser-based developer tools (epoch converter, encoders, JWT, YAML/JSON, QR, IP lookup, etc.).
+Primary entry: `/` — Unix epoch & timestamp converter with `?ts=` share links.
+
+## Index
+- `/` — Epoch & Unix timestamp converter
+- `/tools` — Full directory
+- `/tools/iso8601` … `/tools/svg-optimizer` — see nav rail or `/tools`
+- `/blog` — MDX articles (timestamps, cron, JWT, binary prefixes); RSS at `/rss.xml`
+- `/about` — Privacy & deployment
+
+## Policy
+Static site; no Dev Helper backend. Third-party IP lookup (ipwho.is) used only on the My IP page.

@@ -1,0 +1,37 @@
+---
+title: "KiB vs KB: what operators should default to in tooling"
+description: "Why storage buyers, OS vendors, and RAM manufacturers disagree about ‘kilobyte’, how it skews dashboards, and how to document assumptions in internal tools."
+date: "2026-05-11"
+author: "Dev Helper"
+tags:
+  - Binary prefixes
+  - Observability
+  - UX
+heroImage: "/blog/hero-binary-prefixes.svg"
+heroAlt: "Conceptual split between decimal kilobytes and binary kibibytes"
+---
+
+A recurring support ticket pattern looks innocent at first: an engineer copies a byte count from one dashboard, pastes it into a spreadsheet, and concludes that a feature is “leaking memory” because the totals do not line up with `kubectl top` or a cloud vendor’s billing CSV. In many cases nothing is wrong with the code—the display layer mixed **decimal SI prefixes** (powers of ten) with **binary IEC prefixes** (powers of two) without saying so aloud.
+
+This note gives you a decision framework so your internal tools, runbooks, and alerts stay internally consistent. When you want to sanity-check numbers quickly, our [byte size calculator](/tools/byte-size) uses the same powers-of-two scaling that most operating systems use when they report resident set size.
+
+## The two honest definitions
+
+- **Kilobyte (kB / KB)** in the strict SI sense is 10³ bytes—that is, 1,000 bytes. Marketing material for SSDs almost always uses this definition because it makes capacities look slightly larger at a glance.
+- **Kibibyte (KiB)** is 2¹⁰ bytes—that is, 1,024 bytes. Linux `/proc/meminfo`, many database buffer pools, and JVM heap tuning discussions assume this ladder unless someone explicitly normalizes to decimal.
+
+There is nothing “more correct” about either choice; the failure mode is **silent mixing**. A chart titled “Megabytes per pod” might be dividing by 10⁶ while the kubelet metric it ingests was emitted in mebibytes. The delta is only 4.86% at the megabyte tier, but that is more than enough to burn an afternoon.
+
+## What we recommend for product teams
+
+**Pick one ladder per surface and label it.** On executive summaries aimed at finance partners, decimal columns (`GB` = 10⁹) often reduce email threads because invoices match. On reliability reviews beside flame graphs, binary units typically match what engineers already rehearse in their heads.
+
+**Never rely on bare suffixes.** If a table header reads “MB,” append “(decimal)” or “(binary)” once in the subtitle. Screen-readers and PDF exports preserve that cue better than color alone.
+
+**Round last, never first.** Convert to raw bytes for aggregation, then format for humans. Intermediate rounding is how you manufacture phantom regressions in week-over-week reports.
+
+## Tie-in to this toolkit
+
+Dev Helper’s converters are deliberately boring: they exist so you can reproduce a number a teammate saw in production. Pair them with explicit unit tests on anything that crosses a billing boundary—object stores, CDN logs, and managed Kafka throughput limits are the usual suspects.
+
+If you standardize early, you spend less time reconciling “truth” across Grafana, Snowflake, and the finance portal—and more time on the incidents that actually require human judgment.

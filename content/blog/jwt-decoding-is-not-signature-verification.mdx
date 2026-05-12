@@ -1,0 +1,40 @@
+---
+title: "JWT decoding is not signature verification"
+description: "How JSON Web Tokens are structured, why a ‘valid-looking’ payload can still be forged, and the minimum checks responsible services perform before trusting claims."
+date: "2026-05-09"
+author: "Dev Helper"
+tags:
+  - Security
+  - JWT
+  - API design
+heroImage: "/blog/hero-jwt.svg"
+heroAlt: "Three segments of a JWT sketched as labeled blocks"
+---
+
+If you Base64-decode the middle third of a JSON Web Token and see JSON with an `exp` field in the future, you have learned something about **serialization**—not about **authenticity**. A token’s payload is only signed or encrypted because bytes travel untrusted networks. Skipping cryptographic verification while still making authorization decisions is one of the most common stepping stones from “helpful debugging session” to incident response.
+
+This article stays platform-agnostic: the aim is to give you vocabulary for code review, not to endorse a single framework.
+
+## What the three segments actually mean
+
+Most JWTs you meet in the wild are the compact JWS form: `header.payload.signature`. The header names the algorithm; the payload is JSON with registered and private claims; the signature binds the first two segments to a key only the issuer should possess.
+
+Pasting those blobs into [Dev Helper’s JWT decoder](/tools/jwt-decoder) reproduces the JSON for inspection. That step is comparable to opening a shipping manifest—it does not prove the crate is genuine.
+
+## The dangerous optimism trap
+
+Tools that display “token valid until Tuesday” after parsing `exp` imply a guarantee they cannot provide unless they also:
+
+1. Fetch or cache the issuer’s public key (or shared secret in symmetric designs—prefer asymmetric for multi-service meshes).
+2. Run the signature algorithm with **constant-time** comparisons where applicable.
+3. Enforce audience (`aud`) and issuer (`iss`) constraints that match *your* service, not a neighbor’s staging cluster.
+
+Without those checks, an attacker can mint arbitrary JSON, Base64-url encode it, concatenate three strings separated by dots, and your gateway might still happily echo `sub` into an audit log.
+
+## Practical guidance for teams
+
+- Treat decode utilities as **read-only microscopes**. Gate access to secrets in CI, never in the browser history of a shared machine.
+- Prefer **short-lived access tokens** plus refresh flows that rotate independently.
+- Log **verification failures** with structured metadata—algorithm confusion attacks often show up as sudden spikes in “unsupported alg” errors before someone ships a breaking library upgrade.
+
+Security work is detail work; cryptography is unforgiving of skipped steps. Decode when you must; verify before you trust.
